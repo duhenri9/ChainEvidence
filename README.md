@@ -1,5 +1,7 @@
 # ChainEvidence
 
+[Reviewer evidence and scope](docs/evidence-layers.md) · [CI workflow](.github/workflows/ci.yml)
+
 Reorg-aware EVM indexing and verifiable on-chain data lineage.
 
 ChainEvidence is an open-source distributed-systems project for reconstructing canonical event history, surviving chain reorganisations and producing evidence that explains exactly which observed chain state supports an indexed result.
