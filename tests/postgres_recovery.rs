@@ -223,3 +223,37 @@ fn known_bad_nontransactional_checkpoint_update_is_detected() {
     let error = recover(&mut client, chain_id).unwrap_err();
     assert_eq!(error.code(), "STALE_OR_CORRUPT_CHECKPOINT");
 }
+
+#[test]
+fn orphan_event_marked_canonical_fails_closed() {
+    let Some(url) = database_url() else {
+        return;
+    };
+    let chain_id = 42_007;
+    let fixture = reorg_fixture(chain_id);
+    let mut client = connect(&url).unwrap();
+    clear_chain(&mut client, chain_id).unwrap();
+    persist_fixture(&mut client, &fixture, PersistMode::Commit).unwrap();
+
+    let baseline = recover(&mut client, chain_id).unwrap();
+    let chain_id_db = i64::try_from(chain_id).unwrap();
+    let affected = client
+        .execute(
+            "UPDATE chain_evidence_events SET canonical = TRUE \
+             WHERE chain_id = $1 AND block_hash = '0xa2'",
+            &[&chain_id_db],
+        )
+        .unwrap();
+    assert!(affected > 0, "negative control must alter an orphan event");
+    let error = recover(&mut client, chain_id).unwrap_err();
+    assert_eq!(error.code(), "CANONICAL_FLAG_MISMATCH");
+
+    client
+        .execute(
+            "UPDATE chain_evidence_events SET canonical = FALSE \
+             WHERE chain_id = $1 AND block_hash = '0xa2'",
+            &[&chain_id_db],
+        )
+        .unwrap();
+    assert_eq!(recover(&mut client, chain_id).unwrap(), baseline);
+}
