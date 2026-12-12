@@ -469,6 +469,24 @@ pub fn recover(client: &mut Client, chain_id: u64) -> Result<RecoveryEvidence, P
         ));
     }
 
+    // Check the reverse direction too: an orphan event must never claim canonical status.
+    // The canonical-only reconstruction below cannot observe that inconsistency.
+    let orphan_event_marked_canonical: bool = client
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM chain_evidence_events e \
+             JOIN chain_evidence_blocks b ON b.chain_id = e.chain_id AND b.block_hash = e.block_hash \
+             WHERE e.chain_id = $1 AND e.canonical = TRUE AND b.canonical = FALSE)",
+            &[&chain_id_db],
+        )
+        .map_err(|error| db_error("check orphan event canonical flags", error))?
+        .get(0);
+    if orphan_event_marked_canonical {
+        return Err(PersistenceError::new(
+            "CANONICAL_FLAG_MISMATCH",
+            "orphan block contains event marked canonical",
+        ));
+    }
+
     let event_rows = client
         .query(
             "SELECT b.block_number, b.block_hash, e.tx_hash, e.log_index, \
